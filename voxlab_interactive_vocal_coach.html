@@ -1,0 +1,1894 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoxLab — Interactive Vocal Coach</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            studio: {
+              950: '#07070c',
+              900: '#101018',
+              850: '#161622',
+              800: '#1e1e2e',
+              700: '#2d2d44',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #07070c;
+      background-image:
+        radial-gradient(at 15% 10%, rgba(124, 58, 237, 0.12) 0px, transparent 45%),
+        radial-gradient(at 85% 20%, rgba(6, 182, 212, 0.10) 0px, transparent 45%),
+        radial-gradient(at 50% 90%, rgba(16, 185, 129, 0.08) 0px, transparent 50%);
+      color: #f4f4f5;
+      overflow-x: hidden;
+    }
+
+    /* Glassmorphic Card */
+    .glass-card {
+      background: rgba(16, 16, 24, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    /* Custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #101018; }
+    ::-webkit-scrollbar-thumb { background: #2d2d44; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #434366; }
+
+    /* Breathing circle animation */
+    #breathCircle {
+      transition: transform 4s cubic-bezier(0.4, 0, 0.2, 1), background-color 1s ease, box-shadow 1s ease;
+    }
+    .breath-inhale {
+      transform: scale(1.42);
+      background: radial-gradient(circle, rgba(139, 92, 246, 0.5) 0%, rgba(6, 182, 212, 0.18) 70%);
+      box-shadow: 0 0 42px rgba(139, 92, 246, 0.5);
+    }
+    .breath-exhale {
+      transform: scale(0.92);
+      background: radial-gradient(circle, rgba(16, 185, 129, 0.4) 0%, rgba(16, 185, 129, 0.08) 70%);
+      box-shadow: 0 0 24px rgba(16, 185, 129, 0.3);
+    }
+
+    @keyframes micPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+      50% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+    }
+    .mic-active { animation: micPulse 1.8s infinite; }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+    .float-slow { animation: floatSlow 3s ease-in-out infinite; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-violet-500/30 selection:text-violet-200">
+
+  <!-- Global Confetti Overlay Canvas -->
+  <canvas id="confettiCanvas" class="fixed inset-0 w-full h-full pointer-events-none z-50"></canvas>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
+
+  <!-- ======================================================== -->
+  <!-- 1. GLOBAL HEADER & NAVIGATION                            -->
+  <!-- ======================================================== -->
+  <header class="sticky top-0 z-40 bg-studio-950/85 backdrop-blur-xl border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-500 via-indigo-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-violet-500/25">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold tracking-tight text-white leading-none flex items-center gap-1.5">
+            VoxLab
+            <span class="text-[10px] uppercase tracking-widest px-1.5 py-0.5 rounded-md bg-violet-500/20 text-violet-300 border border-violet-500/30 font-bold">Pro</span>
+          </h1>
+          <p class="text-[11px] text-zinc-400 font-medium mt-0.5">Interactive Vocal Studio</p>
+        </div>
+      </div>
+
+      <!-- Daily XP Goal + Stats + Controls -->
+      <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+        <!-- Daily XP Goal Bar -->
+        <div class="hidden md:flex flex-col min-w-[140px] px-3 py-1.5 rounded-xl bg-studio-900 border border-white/10">
+          <div class="flex justify-between text-[10px] font-bold uppercase tracking-wider mb-1">
+            <span class="text-zinc-400">Daily Goal</span>
+            <span id="headerDailyXPText" class="text-cyan-400 tabular-nums">0 / 100 XP</span>
+          </div>
+          <div class="h-1.5 bg-studio-950 rounded-full overflow-hidden">
+            <div id="headerDailyXPBar" class="h-full w-0 bg-gradient-to-r from-violet-500 via-cyan-400 to-emerald-400 transition-all duration-500 rounded-full"></div>
+          </div>
+        </div>
+
+        <!-- Level Badge -->
+        <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-studio-900 border border-white/10 text-xs font-bold">
+          <span class="text-cyan-400">LVL</span>
+          <span id="headerLevel" class="text-white tabular-nums">1</span>
+        </div>
+
+        <!-- Streak -->
+        <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-studio-900 border border-white/10 text-xs font-bold">
+          <span class="text-amber-400">🔥</span>
+          <span id="headerStreak" class="text-white tabular-nums">0</span>
+        </div>
+
+        <!-- Total XP -->
+        <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-studio-900 border border-white/10 text-xs font-bold">
+          <span class="text-violet-400">⚡</span>
+          <span id="headerXP" class="text-white tabular-nums">0</span>
+          <span class="text-zinc-400 hidden sm:inline">XP</span>
+        </div>
+
+        <!-- Mute Toggle -->
+        <button id="muteBtn" title="Toggle sound effects" class="p-2 rounded-xl bg-studio-900 hover:bg-studio-800 border border-white/10 text-zinc-300 transition">
+          <svg id="muteIconOn" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z" />
+          </svg>
+          <svg id="muteIconOff" class="w-4 h-4 hidden text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75L19.5 12m0 0l2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6l4.72-4.72a.75.75 0 011.28.531V19.94a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.506-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.395C2.806 8.757 3.63 8.25 4.51 8.25H6.75z" />
+          </svg>
+        </button>
+
+        <!-- Global Mic Toggle -->
+        <button id="globalMicBtn" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg shadow-violet-600/20 transition flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
+          <span id="globalMicLabel">Mic Off</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto pb-0">
+      <button data-tab="lessons" class="tab-btn active px-4 py-2.5 text-sm font-semibold border-b-2 border-violet-500 text-white transition-colors whitespace-nowrap flex items-center gap-2">
+        <span>🗺️</span> Lessons
+      </button>
+      <button data-tab="melodies" class="tab-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 transition-colors whitespace-nowrap flex items-center gap-2">
+        <span>🎮</span> Melodies
+      </button>
+      <button data-tab="trainer" class="tab-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 transition-colors whitespace-nowrap flex items-center gap-2">
+        <span>🎯</span> Pitch Trainer
+      </button>
+      <button data-tab="warmup" class="tab-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 transition-colors whitespace-nowrap flex items-center gap-2">
+        <span>🧘</span> Daily Warmup
+      </button>
+      <button data-tab="range" class="tab-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 transition-colors whitespace-nowrap flex items-center gap-2">
+        <span>🎹</span> Vocal Range
+      </button>
+      <button data-tab="profile" class="tab-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 transition-colors whitespace-nowrap flex items-center gap-2">
+        <span>🏆</span> Profile & Stats
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+
+    <!-- Mic Error Banner -->
+    <div id="micErrorBanner" class="hidden mb-5 px-4 py-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-sm flex items-start gap-2.5">
+      <span class="mt-0.5">⚠️</span>
+      <div>
+        <p class="font-semibold">Microphone Unavailable</p>
+        <p id="micErrorText" class="text-xs text-rose-300/90 mt-0.5">Please allow microphone access in your browser settings. You can still use Demo / Auto-Play in Melodies and manual controls everywhere.</p>
+      </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- TAB 1: LESSONS (DUOLINGO-STYLE SKILL TREE)               -->
+    <!-- ======================================================== -->
+    <section id="tab-lessons" class="tab-panel space-y-6">
+      <!-- Hero Banner -->
+      <div class="glass-card rounded-3xl p-6 flex flex-wrap items-center justify-between gap-4 shadow-xl relative overflow-hidden">
+        <div class="relative z-10">
+          <span class="px-3 py-1 rounded-full bg-violet-500/20 border border-violet-500/30 text-violet-300 text-xs font-bold uppercase tracking-wider">Guided Vocal Path</span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-white mt-2.5">Master Your Voice, Step by Step</h2>
+          <p class="text-sm text-zinc-400 mt-1 max-w-xl">Follow the skill tree from your very first note to octave leaps. Earn up to 3 stars per level and unlock new challenges.</p>
+        </div>
+        <div class="flex items-center gap-4 relative z-10">
+          <div class="text-right">
+            <p class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Course Progress</p>
+            <p id="lessonsProgressText" class="text-2xl font-extrabold text-emerald-400 tabular-nums">0 / 6</p>
+          </div>
+          <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 border border-emerald-500/30 flex items-center justify-center text-3xl float-slow">
+            🌟
+          </div>
+        </div>
+      </div>
+
+      <!-- Skill Tree Path -->
+      <div class="max-w-3xl mx-auto py-2 relative" id="skillTreeContainer">
+        <!-- Rendered dynamically via JS -->
+      </div>
+    </section>
+
+    <!-- Interactive Lesson Practice Overlay Modal -->
+    <div id="lessonModal" class="hidden fixed inset-0 z-50 bg-studio-950/90 backdrop-blur-lg flex items-center justify-center p-4">
+      <div class="glass-card w-full max-w-2xl rounded-3xl p-6 shadow-2xl border border-white/15 relative">
+        <button id="closeLessonModal" class="absolute top-5 right-5 p-2 rounded-xl bg-studio-800 hover:bg-studio-700 text-zinc-300 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+
+        <!-- Active Practice View -->
+        <div id="lessonActiveView">
+          <div class="flex items-center gap-2">
+            <span id="lessonModalBadge" class="px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 text-xs font-bold">Level 1</span>
+            <span id="lessonStepCounter" class="text-xs font-semibold text-zinc-400">Note 1 of 1</span>
+          </div>
+          <h3 id="lessonModalTitle" class="text-2xl font-extrabold text-white mt-1.5">First Note</h3>
+          <p id="lessonModalDesc" class="text-sm text-zinc-400 mt-0.5">Match C4 smoothly and hold it inside the green zone.</p>
+
+          <!-- Target Note Chips -->
+          <div id="lessonNoteSequence" class="flex flex-wrap gap-2 mt-4"></div>
+
+          <!-- Progress Ring + Live Readout -->
+          <div class="my-6 flex flex-col sm:flex-row items-center justify-center gap-8">
+            <div class="relative w-40 h-40 flex items-center justify-center">
+              <svg class="w-full h-full -rotate-90" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="52" stroke="rgba(255,255,255,0.08)" stroke-width="10" fill="none" />
+                <circle id="lessonProgressRing" cx="60" cy="60" r="52" stroke="url(#ringGrad)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7" class="transition-all duration-75" />
+                <defs>
+                  <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#8b5cf6" />
+                    <stop offset="100%" stop-color="#10b981" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span class="text-[11px] font-bold text-zinc-400 uppercase">Target</span>
+                <span id="lessonTargetNote" class="text-4xl font-black text-white">C4</span>
+                <span id="lessonDetectedReadout" class="text-xs font-semibold text-cyan-400 mt-0.5">Sing...</span>
+              </div>
+            </div>
+
+            <div class="space-y-3 text-center sm:text-left">
+              <div>
+                <p class="text-xs text-zinc-400 font-semibold uppercase">Status</p>
+                <p id="lessonTuneFeedback" class="text-lg font-extrabold text-zinc-200">Listening for your voice...</p>
+              </div>
+              <div class="flex flex-wrap gap-2 justify-center sm:justify-start">
+                <button id="lessonPlayToneBtn" class="px-4 py-2.5 rounded-xl bg-studio-800 hover:bg-studio-700 border border-white/10 text-white text-xs font-bold flex items-center gap-1.5 transition">
+                  <span>🔊</span> Play Reference Tone
+                </button>
+                <button id="lessonMicBtn" class="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold transition">
+                  Start Mic
+                </button>
+              </div>
+              <p class="text-[11px] text-zinc-500">Tolerance: ±35 cents • Hold steady to fill the ring!</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Post-Exercise Results Screen -->
+        <div id="lessonResultsView" class="hidden text-center py-6 space-y-4">
+          <div class="text-5xl" id="lessonResultStars">⭐⭐⭐</div>
+          <h3 class="text-3xl font-black text-white">Lesson Complete!</h3>
+          <p id="lessonResultSummary" class="text-sm text-zinc-400 max-w-md mx-auto">Awesome pitch control! You nailed the target notes.</p>
+          <div class="grid grid-cols-3 gap-3 max-w-sm mx-auto pt-2">
+            <div class="p-3 rounded-2xl bg-studio-950 border border-white/10">
+              <p class="text-[10px] font-bold text-zinc-400 uppercase">Accuracy</p>
+              <p id="lessonResultAcc" class="text-xl font-extrabold text-emerald-400 mt-0.5">95%</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-studio-950 border border-white/10">
+              <p class="text-[10px] font-bold text-zinc-400 uppercase">XP Earned</p>
+              <p id="lessonResultXP" class="text-xl font-extrabold text-violet-400 mt-0.5">+40</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-studio-950 border border-white/10">
+              <p class="text-[10px] font-bold text-zinc-400 uppercase">Stars</p>
+              <p id="lessonResultStarCount" class="text-xl font-extrabold text-amber-400 mt-0.5">3 / 3</p>
+            </div>
+          </div>
+          <div class="flex items-center justify-center gap-3 pt-4">
+            <button id="lessonRetryBtn" class="px-5 py-2.5 rounded-xl bg-studio-800 hover:bg-studio-700 text-white text-sm font-bold transition">Retry</button>
+            <button id="lessonNextBtn" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-sm font-bold shadow-lg shadow-emerald-500/20 transition">Next Lesson →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- TAB 2: MELODIES (GUITAR HERO RHYTHM-PITCH GAME)          -->
+    <!-- ======================================================== -->
+    <section id="tab-melodies" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-extrabold text-white">Melodies Arcade</h2>
+          <p class="text-sm text-zinc-400">Sing the moving note bars as they cross the glowing cyan hit line to build combos and score!</p>
+        </div>
+        <!-- Melody Selector -->
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="melodySelect" class="bg-studio-900 border border-white/15 text-white text-sm font-bold rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-violet-500 cursor-pointer">
+            <option value="twinkle">Twinkle Twinkle Little Star</option>
+            <option value="birthday">Happy Birthday</option>
+            <option value="ode">Ode to Joy</option>
+            <option value="pop">Pop 4-Chord Run</option>
+          </select>
+          <button id="startMelodyBtn" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-600 hover:from-violet-500 hover:to-cyan-500 text-white text-sm font-bold shadow-lg shadow-violet-600/20 transition">
+            ▶ Play
+          </button>
+          <button id="demoMelodyBtn" class="px-4 py-2.5 rounded-xl bg-studio-800 hover:bg-studio-700 border border-cyan-500/30 text-cyan-300 text-sm font-bold transition" title="Watch & hear the melody with simulated pitch tracking">
+            🤖 Demo Auto-Play
+          </button>
+          <button id="stopMelodyBtn" class="hidden px-4 py-2.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-sm font-bold transition">
+            ■ Stop
+          </button>
+        </div>
+      </div>
+
+      <!-- Live HUD -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="glass-card rounded-2xl p-4">
+          <p class="text-[11px] font-bold uppercase text-zinc-400">Score</p>
+          <p id="melodyScore" class="text-2xl font-black text-white tabular-nums mt-0.5">0</p>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <p class="text-[11px] font-bold uppercase text-zinc-400">Combo</p>
+          <p id="melodyCombo" class="text-2xl font-black text-cyan-400 tabular-nums mt-0.5">x1 (0)</p>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <p class="text-[11px] font-bold uppercase text-zinc-400">Accuracy</p>
+          <p id="melodyAccuracy" class="text-2xl font-black text-emerald-400 tabular-nums mt-0.5">100%</p>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <p class="text-[11px] font-bold uppercase text-zinc-400">Current Note</p>
+          <p id="melodyCurrentNote" class="text-2xl font-black text-violet-400 mt-0.5">--</p>
+        </div>
+      </div>
+
+      <!-- Scrolling Highway Canvas -->
+      <div class="glass-card rounded-3xl p-4 shadow-2xl relative overflow-hidden">
+        <div class="relative rounded-2xl bg-studio-950 border border-white/10 overflow-hidden h-80 sm:h-96">
+          <canvas id="melodyCanvas" class="w-full h-full block"></canvas>
+
+          <!-- Summary Overlay on Completion -->
+          <div id="melodySummaryOverlay" class="hidden absolute inset-0 bg-studio-950/90 backdrop-blur-md flex flex-col items-center justify-center text-center p-6">
+            <div class="text-4xl mb-2">🎉</div>
+            <h3 id="melodySummaryTitle" class="text-2xl sm:text-3xl font-black text-white">Melody Complete!</h3>
+            <p class="text-sm text-zinc-400 mt-1">Here is how you performed:</p>
+            <div class="flex gap-4 mt-4">
+              <div class="px-4 py-2.5 rounded-xl bg-studio-900 border border-white/10">
+                <p class="text-[10px] font-bold uppercase text-zinc-400">Score</p>
+                <p id="summaryScore" class="text-xl font-black text-white">0</p>
+              </div>
+              <div class="px-4 py-2.5 rounded-xl bg-studio-900 border border-white/10">
+                <p class="text-[10px] font-bold uppercase text-zinc-400">Accuracy</p>
+                <p id="summaryAcc" class="text-xl font-black text-emerald-400">0%</p>
+              </div>
+              <div class="px-4 py-2.5 rounded-xl bg-studio-900 border border-white/10">
+                <p class="text-[10px] font-bold uppercase text-zinc-400">XP</p>
+                <p id="summaryXP" class="text-xl font-black text-violet-400">+0</p>
+              </div>
+            </div>
+            <button id="closeMelodySummaryBtn" class="mt-5 px-6 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-600 text-white font-bold text-sm shadow-lg transition">Play Again</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================== -->
+    <!-- TAB 3: PITCH TRAINER (FREE PRACTICE)                     -->
+    <!-- ======================================================== -->
+    <section id="tab-trainer" class="tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Readout & Tuning Meter -->
+        <div class="glass-card rounded-3xl p-6 flex flex-col justify-between shadow-xl">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-zinc-400">Detected Pitch</p>
+              <div class="flex items-baseline gap-2.5 mt-1">
+                <span id="currentNoteDisplay" class="text-6xl font-black tracking-tight text-white tabular-nums">--</span>
+                <span id="currentFreqDisplay" class="text-sm font-medium text-zinc-400 tabular-nums">0.0 Hz</span>
+              </div>
+            </div>
+            <div id="tuneStatusPill" class="px-3 py-1 rounded-full text-xs font-bold bg-studio-800 text-zinc-400 border border-white/10">
+              Waiting
+            </div>
+          </div>
+
+          <!-- Horizontal Cents Gauge -->
+          <div class="mt-6">
+            <div class="flex justify-between text-[11px] font-bold text-zinc-500 mb-1.5">
+              <span>FLAT (-50¢)</span>
+              <span class="text-emerald-400">IN TUNE (±30¢)</span>
+              <span>SHARP (+50¢)</span>
+            </div>
+            <div class="relative h-4 bg-studio-950 rounded-full border border-white/10 overflow-hidden">
+              <div class="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[50%] bg-emerald-500/15 border-x border-emerald-500/30"></div>
+              <div class="absolute inset-y-0 left-1/2 -translate-x-1/2 w-0.5 bg-zinc-400/70"></div>
+              <div id="tuningNeedle" class="absolute top-0.5 bottom-0.5 w-2.5 rounded-full bg-zinc-400 shadow-md transition-all duration-75" style="left: calc(50% - 5px);"></div>
+            </div>
+            <p id="centsReadout" class="text-center text-xs font-semibold text-zinc-400 mt-2 tabular-nums">0 cents offset</p>
+          </div>
+
+          <!-- Hold Progress Bar -->
+          <div class="mt-6 p-3.5 rounded-2xl bg-studio-950 border border-white/10">
+            <div class="flex justify-between text-xs font-bold mb-1.5">
+              <span class="text-zinc-300">Hold Target (2s)</span>
+              <span id="challengePct" class="text-emerald-400 tabular-nums">0%</span>
+            </div>
+            <div class="h-2.5 bg-studio-900 rounded-full overflow-hidden">
+              <div id="challengeBar" class="h-full w-0 bg-gradient-to-r from-violet-500 via-cyan-400 to-emerald-400 transition-all duration-75 rounded-full"></div>
+            </div>
+            <p class="text-[11px] text-zinc-500 mt-1.5">Earn <span class="text-violet-400 font-bold">+25 XP</span> per mastered note</p>
+          </div>
+        </div>
+
+        <!-- Target Selector & Canvas -->
+        <div class="lg:col-span-2 glass-card rounded-3xl p-6 flex flex-col justify-between shadow-xl">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="targetNoteSelect" class="bg-studio-950 border border-white/15 text-white text-lg font-bold rounded-xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-violet-500 cursor-pointer"></select>
+              <button id="playTargetBtn" class="px-4 py-2.5 rounded-xl bg-studio-800 hover:bg-studio-700 border border-white/10 text-white text-xs font-bold transition flex items-center gap-1.5">
+                <span>🔊</span> Play Tone
+              </button>
+              <button id="nextChallengeBtn" class="px-4 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold transition">
+                🎯 Random Note
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Note Buttons -->
+          <div class="flex flex-wrap gap-1.5 mt-3" id="quickNoteButtons"></div>
+
+          <!-- Canvas -->
+          <div class="mt-4 relative rounded-2xl bg-studio-950 border border-white/10 overflow-hidden h-64 sm:h-72">
+            <canvas id="pitchCanvas" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================== -->
+    <!-- TAB 4: DAILY WARMUP & GYM                                -->
+    <!-- ======================================================== -->
+    <section id="tab-warmup" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-extrabold text-white">5-Minute Vocal Warmup</h2>
+          <p class="text-sm text-zinc-400">Prepare your breath, loosen tension, and wake up your resonance before singing.</p>
+        </div>
+        <button id="completeRoutineBtn" class="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-bold text-sm shadow-lg shadow-emerald-500/20 transition flex items-center gap-2">
+          <span>✅</span> Complete Warmup (+50 XP)
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="space-y-3" id="warmupList"></div>
+        <div class="lg:col-span-2 glass-card rounded-3xl p-6 flex flex-col justify-between shadow-xl min-h-[380px]">
+          <div>
+            <div class="flex items-center justify-between gap-3">
+              <span id="warmupStepBadge" class="px-3 py-1 rounded-full bg-violet-500/20 border border-violet-500/30 text-violet-300 text-xs font-bold uppercase">Step 1 of 4</span>
+              <span id="warmupTimerDisplay" class="text-2xl font-black text-white tabular-nums">01:00</span>
+            </div>
+            <h3 id="warmupTitle" class="text-2xl font-bold text-white mt-3">Diaphragmatic Breathing</h3>
+            <p id="warmupDesc" class="text-sm text-zinc-400 mt-1.5 leading-relaxed"></p>
+          </div>
+
+          <div class="my-6 flex flex-col items-center justify-center min-h-[170px]">
+            <div id="breathingGuide" class="flex flex-col items-center">
+              <div id="breathCircle" class="w-32 h-32 rounded-full border-2 border-violet-500/50 flex items-center justify-center bg-violet-500/10">
+                <span id="breathPhaseText" class="text-sm font-bold text-white uppercase tracking-wider">Ready</span>
+              </div>
+              <p class="text-xs text-zinc-500 mt-6">Press Start to begin the 4s inhale / 4s hiss cycle</p>
+            </div>
+
+            <div id="scaleGuide" class="hidden flex-col items-center gap-4 w-full">
+              <div class="flex flex-wrap justify-center gap-2" id="scaleNotePills"></div>
+              <button id="playScaleBtn" class="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-bold shadow-md transition flex items-center gap-2">
+                <span>▶</span> Play 5-Note Scale
+              </button>
+            </div>
+
+            <div id="genericGuide" class="hidden text-center max-w-md px-5 py-6 rounded-2xl bg-studio-950 border border-white/10">
+              <div id="genericEmoji" class="text-4xl mb-2">🌊</div>
+              <p id="genericTip" class="text-sm font-medium text-zinc-200"></p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10">
+            <div class="flex items-center gap-2">
+              <button id="warmupPlayPauseBtn" class="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-sm transition flex items-center gap-2">
+                <span id="warmupPlayIcon">▶</span>
+                <span id="warmupPlayLabel">Start Timer</span>
+              </button>
+              <button id="warmupResetBtn" class="px-4 py-2.5 rounded-xl bg-studio-800 hover:bg-studio-700 text-zinc-200 font-bold text-sm transition">Reset</button>
+            </div>
+            <button id="warmupNextBtn" class="px-4 py-2.5 rounded-xl bg-studio-800 hover:bg-studio-700 border border-white/10 text-white font-bold text-sm transition">Next Exercise →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================== -->
+    <!-- TAB 5: VOCAL RANGE FINDER                                -->
+    <!-- ======================================================== -->
+    <section id="tab-range" class="tab-panel hidden space-y-5">
+      <div>
+        <h2 class="text-2xl font-extrabold text-white">Vocal Range Finder</h2>
+        <p class="text-sm text-zinc-400">Discover your lowest and highest comfortable notes to classify your voice type.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div class="glass-card rounded-3xl p-6 shadow-xl flex flex-col justify-between">
+          <div>
+            <span class="px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 text-xs font-bold">Step 1</span>
+            <h3 class="text-xl font-bold text-white mt-3">Lowest Comfortable Note</h3>
+            <p class="text-sm text-zinc-400 mt-1">Slide down smoothly without straining. Lock in with your mic or choose manually.</p>
+          </div>
+          <div class="my-6 flex items-center justify-between px-5 py-4 rounded-2xl bg-studio-950 border border-white/10">
+            <div>
+              <p class="text-xs text-zinc-500 font-bold uppercase">Low Note</p>
+              <p id="rangeLowDisplay" class="text-4xl font-black text-cyan-400 mt-0.5">--</p>
+            </div>
+            <button id="lockLowMicBtn" class="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition">Lock Live Mic</button>
+          </div>
+          <select id="manualLowSelect" class="w-full bg-studio-950 border border-white/15 text-white rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-cyan-500"></select>
+        </div>
+
+        <div class="glass-card rounded-3xl p-6 shadow-xl flex flex-col justify-between">
+          <div>
+            <span class="px-3 py-1 rounded-full bg-violet-500/20 border border-violet-500/30 text-violet-300 text-xs font-bold">Step 2</span>
+            <h3 class="text-xl font-bold text-white mt-3">Highest Comfortable Note</h3>
+            <p class="text-sm text-zinc-400 mt-1">Sing up gently on an "OO" or "AH" vowel without shouting.</p>
+          </div>
+          <div class="my-6 flex items-center justify-between px-5 py-4 rounded-2xl bg-studio-950 border border-white/10">
+            <div>
+              <p class="text-xs text-zinc-500 font-bold uppercase">High Note</p>
+              <p id="rangeHighDisplay" class="text-4xl font-black text-violet-400 mt-0.5">--</p>
+            </div>
+            <button id="lockHighMicBtn" class="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold transition">Lock Live Mic</button>
+          </div>
+          <select id="manualHighSelect" class="w-full bg-studio-950 border border-white/15 text-white rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-violet-500"></select>
+        </div>
+      </div>
+
+      <!-- Visual Piano Range Bar -->
+      <div class="glass-card rounded-3xl p-6 shadow-xl">
+        <p class="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-3">Visual Keyboard Span (C2 – C6)</p>
+        <div id="rangePianoBar" class="relative h-12 w-full rounded-xl bg-studio-950 border border-white/10 overflow-hidden flex">
+          <!-- Keys populated via JS -->
+        </div>
+      </div>
+
+      <!-- Result Banner -->
+      <div class="glass-card rounded-3xl p-6 flex flex-wrap items-center justify-between gap-4 shadow-xl">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider text-zinc-400">Your Voice Type</p>
+          <div class="flex items-baseline gap-3 mt-1">
+            <h3 id="voiceTypeResult" class="text-3xl font-black text-emerald-400">Not Calculated Yet</h3>
+            <span id="voiceRangeSpan" class="text-sm font-semibold text-zinc-400"></span>
+          </div>
+          <p id="voiceTypeDesc" class="text-xs text-zinc-400 mt-1 max-w-xl">Select your lowest and highest notes above and save your range.</p>
+        </div>
+        <button id="saveRangeBtn" class="px-6 py-3 rounded-2xl bg-gradient-to-r from-violet-600 to-cyan-600 hover:from-violet-500 hover:to-cyan-500 text-white font-bold text-sm shadow-lg transition">Save Range (+30 XP)</button>
+      </div>
+    </section>
+
+    <!-- ======================================================== -->
+    <!-- TAB 6: PROFILE & STATS DASHBOARD                         -->
+    <!-- ======================================================== -->
+    <section id="tab-profile" class="tab-panel hidden space-y-6">
+      <!-- Top Stats Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="glass-card rounded-3xl p-5 flex items-center gap-4">
+          <div class="relative w-16 h-16 flex-shrink-0">
+            <svg class="w-full h-full -rotate-90" viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="32" stroke="rgba(255,255,255,0.08)" stroke-width="8" fill="none" />
+              <circle id="profileDailyRing" cx="40" cy="40" r="32" stroke="#06b6d4" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="201" />
+            </svg>
+            <span id="profileDailyPct" class="absolute inset-0 flex items-center justify-center text-xs font-black text-white">0%</span>
+          </div>
+          <div>
+            <p class="text-xs font-bold uppercase text-zinc-400">Daily Goal</p>
+            <p id="profileDailyText" class="text-lg font-black text-white">0 / 100 XP</p>
+          </div>
+        </div>
+        <div class="glass-card rounded-3xl p-5">
+          <p class="text-xs font-bold uppercase text-zinc-400">Sessions Completed</p>
+          <p id="profileSessions" class="text-3xl font-black text-violet-400 mt-1">0</p>
+        </div>
+        <div class="glass-card rounded-3xl p-5">
+          <p class="text-xs font-bold uppercase text-zinc-400">Average Accuracy</p>
+          <p id="profileAvgAcc" class="text-3xl font-black text-emerald-400 mt-1">--%</p>
+        </div>
+        <div class="glass-card rounded-3xl p-5">
+          <p class="text-xs font-bold uppercase text-zinc-400">Voice Type</p>
+          <p id="profileVoiceType" class="text-2xl font-black text-cyan-400 mt-1">Not Set</p>
+        </div>
+      </div>
+
+      <!-- Recent Accuracy Chart -->
+      <div class="glass-card rounded-3xl p-6 shadow-xl">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-lg font-bold text-white">Recent Session Accuracy</h3>
+            <p class="text-xs text-zinc-400">Your last 10 completed lessons, melodies, or pitch challenges.</p>
+          </div>
+        </div>
+        <div id="accuracyChartContainer" class="h-44 flex items-end justify-between gap-2 pt-4 px-2 border-b border-white/10">
+          <!-- Bars generated by JS -->
+        </div>
+      </div>
+
+      <!-- Unlockable Badges Grid -->
+      <div class="glass-card rounded-3xl p-6 shadow-xl">
+        <h3 class="text-lg font-bold text-white mb-1">Achievements & Badges</h3>
+        <p class="text-xs text-zinc-400 mb-4">Keep practicing to light up your entire vocal trophy case.</p>
+        <div id="badgesGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <!-- Badges generated by JS -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTS, STATE & PERSISTENCE
+    // =========================================================================
+    const NOTE_STRINGS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const ALL_NOTES = [];
+    for (let midi = 36; midi <= 84; midi++) {
+      ALL_NOTES.push({
+        midi,
+        name: NOTE_STRINGS[midi % 12] + (Math.floor(midi / 12) - 1),
+        freq: 440 * Math.pow(2, (midi - 69) / 12)
+      });
+    }
+    const TARGET_NOTES = ALL_NOTES.filter(n => n.midi >= 48 && n.midi <= 72);
+
+    const STORAGE_KEY = "voxlab_pro_state_v2";
+    const DAILY_GOAL_XP = 100;
+
+    let userState = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return {
+        xp: 0,
+        dailyXP: 0,
+        lastActiveDate: new Date().toDateString(),
+        streak: 0,
+        lastWarmupDate: null,
+        completedLessons: {}, // { lessonId: stars (1-3) }
+        melodiesCompleted: 0,
+        lowNoteMidi: null,
+        highNoteMidi: null,
+        voiceType: null,
+        sessions: [], // [{ label, accuracy, date }]
+        badges: []
+      };
+    }
+
+    function saveState() {
+      try {
+        const today = new Date().toDateString();
+        if (userState.lastActiveDate !== today) {
+          userState.dailyXP = 0;
+          userState.lastActiveDate = today;
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(userState));
+      } catch (e) {}
+      updateHeaderUI();
+    }
+
+    function freqToMidi(freq) { return 69 + 12 * Math.log2(freq / 440); }
+    function midiToFreq(midi) { return 440 * Math.pow(2, (midi - 69) / 12); }
+    function midiToNoteName(midi) {
+      const r = Math.round(midi);
+      return NOTE_STRINGS[((r % 12) + 12) % 12] + (Math.floor(r / 12) - 1);
+    }
+
+    // =========================================================================
+    // 2. AUDIO EFFECTS (CHIMES), MUTE & CONFETTI JUICE
+    // =========================================================================
+    let isMuted = false;
+    let audioCtx = null;
+
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function playTone(freq, duration = 1.0, type = "triangle", volume = 0.25) {
+      if (isMuted) return;
+      try {
+        ensureAudioContext();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(volume, now + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.05);
+      } catch (e) {}
+    }
+
+    function playChime(kind = "success") {
+      if (isMuted) return;
+      if (kind === "hit") {
+        playTone(659.25, 0.18, "sine", 0.18);
+      } else if (kind === "success") {
+        playTone(523.25, 0.25, "triangle", 0.2);
+        setTimeout(() => playTone(659.25, 0.25, "triangle", 0.2), 110);
+        setTimeout(() => playTone(783.99, 0.45, "triangle", 0.22), 220);
+      } else if (kind === "fanfare") {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          setTimeout(() => playTone(f, 0.35, "triangle", 0.22), i * 100);
+        });
+      }
+    }
+
+    document.getElementById("muteBtn").addEventListener("click", () => {
+      isMuted = !isMuted;
+      document.getElementById("muteIconOn").classList.toggle("hidden", isMuted);
+      document.getElementById("muteIconOff").classList.toggle("hidden", !isMuted);
+      showToast(isMuted ? "Sound effects muted" : "Sound effects enabled", "violet");
+    });
+
+    // Confetti Canvas System
+    const confettiCanvas = document.getElementById("confettiCanvas");
+    const confettiCtx = confettiCanvas.getContext("2d");
+    let confettiParticles = [];
+
+    function resizeConfetti() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeConfetti);
+    resizeConfetti();
+
+    function spawnConfetti(count = 60, originX = window.innerWidth / 2, originY = window.innerHeight * 0.45) {
+      const colors = ["#8b5cf6", "#06b6d4", "#10b981", "#f59e0b", "#f43f5e", "#e879f9"];
+      for (let i = 0; i < count; i++) {
+        confettiParticles.push({
+          x: originX,
+          y: originY,
+          vx: (Math.random() - 0.5) * 14,
+          vy: (Math.random() - 0.85) * 14,
+          size: Math.random() * 7 + 4,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          alpha: 1,
+          rot: Math.random() * 360,
+          vrot: (Math.random() - 0.5) * 12
+        });
+      }
+    }
+
+    function updateConfetti() {
+      confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      for (let i = confettiParticles.length - 1; i >= 0; i--) {
+        const p = confettiParticles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.35; // gravity
+        p.alpha -= 0.015;
+        p.rot += p.vrot;
+        if (p.alpha <= 0) { confettiParticles.splice(i, 1); continue; }
+        confettiCtx.save();
+        confettiCtx.translate(p.x, p.y);
+        confettiCtx.rotate((p.rot * Math.PI) / 180);
+        confettiCtx.globalAlpha = p.alpha;
+        confettiCtx.fillStyle = p.color;
+        confettiCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+        confettiCtx.restore();
+      }
+      requestAnimationFrame(updateConfetti);
+    }
+    requestAnimationFrame(updateConfetti);
+
+    function showToast(msg, color = "violet") {
+      const c = document.getElementById("toastContainer");
+      const t = document.createElement("div");
+      const styles = {
+        emerald: "border-emerald-500/40 bg-studio-900/95 text-emerald-300",
+        violet: "border-violet-500/40 bg-studio-900/95 text-violet-200",
+        cyan: "border-cyan-500/40 bg-studio-900/95 text-cyan-300",
+        amber: "border-amber-500/40 bg-studio-900/95 text-amber-200",
+        rose: "border-rose-500/40 bg-studio-900/95 text-rose-300"
+      };
+      t.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-2xl text-sm font-bold backdrop-blur-md transition-all duration-300 translate-y-2 opacity-0 ${styles[color] || styles.violet}`;
+      t.textContent = msg;
+      c.appendChild(t);
+      requestAnimationFrame(() => t.classList.remove("translate-y-2", "opacity-0"));
+      setTimeout(() => {
+        t.classList.add("translate-y-2", "opacity-0");
+        setTimeout(() => t.remove(), 300);
+      }, 3200);
+    }
+
+    function addXP(amount, reason = "") {
+      userState.xp += amount;
+      userState.dailyXP += amount;
+      saveState();
+      showToast(`+${amount} XP ${reason ? "— " + reason : ""}`, "emerald");
+      checkBadges();
+    }
+
+    function recordSession(label, accuracy) {
+      userState.sessions.push({ label, accuracy: Math.round(accuracy), date: new Date().toLocaleDateString() });
+      if (userState.sessions.length > 20) userState.sessions.shift();
+      saveState();
+      checkBadges();
+    }
+
+    function updateHeaderUI() {
+      const level = Math.floor(userState.xp / 150) + 1;
+      document.getElementById("headerLevel").textContent = level;
+      document.getElementById("headerStreak").textContent = userState.streak;
+      document.getElementById("headerXP").textContent = userState.xp;
+      const pct = Math.min(100, Math.round((userState.dailyXP / DAILY_GOAL_XP) * 100));
+      document.getElementById("headerDailyXPText").textContent = `${userState.dailyXP} / ${DAILY_GOAL_XP} XP`;
+      document.getElementById("headerDailyXPBar").style.width = `${pct}%`;
+    }
+
+    // =========================================================================
+    // 3. BADGES SYSTEM
+    // =========================================================================
+    const BADGES = [
+      { id: "first_note", icon: "🎵", title: "First Note", desc: "Complete your first lesson" },
+      { id: "pitch_sniper", icon: "🎯", title: "Pitch Sniper", desc: "Score 90%+ accuracy" },
+      { id: "warmup_warrior", icon: "🧘", title: "Warmup Warrior", desc: "Finish a daily warmup" },
+      { id: "melody_master", icon: "🎮", title: "Melody Master", desc: "Complete a melody game" },
+      { id: "streak_starter", icon: "🔥", title: "Streak Starter", desc: "Reach a 1+ day streak" },
+      { id: "range_explorer", icon: "🎹", title: "Range Explorer", desc: "Save your vocal range" }
+    ];
+
+    function unlockBadge(id) {
+      if (userState.badges.includes(id)) return;
+      userState.badges.push(id);
+      const b = BADGES.find(x => x.id === id);
+      saveState();
+      if (b) {
+        showToast(`Badge Unlocked: ${b.icon} ${b.title}!`, "amber");
+        spawnConfetti(40);
+        playChime("fanfare");
+      }
+    }
+
+    function checkBadges() {
+      if (Object.keys(userState.completedLessons).length >= 1) unlockBadge("first_note");
+      if (userState.sessions.some(s => s.accuracy >= 90)) unlockBadge("pitch_sniper");
+      if (userState.streak >= 1) unlockBadge("streak_starter");
+      if (userState.melodiesCompleted >= 1) unlockBadge("melody_master");
+      if (userState.lowNoteMidi !== null && userState.highNoteMidi !== null) unlockBadge("range_explorer");
+    }
+
+    // =========================================================================
+    // 4. MICROPHONE & AUTOCORRELATION
+    // =========================================================================
+    let micStream = null;
+    let analyser = null;
+    let isMicRunning = false;
+    let audioDataBuffer = null;
+    let latestDetectedMidi = null;
+    let latestDetectedFreq = 0;
+
+    function autoCorrelate(buffer, sampleRate) {
+      let size = buffer.length;
+      let rms = 0;
+      for (let i = 0; i < size; i++) rms += buffer[i] * buffer[i];
+      rms = Math.sqrt(rms / size);
+      if (rms < 0.014) return -1;
+
+      let r1 = 0, r2 = size - 1, thres = 0.2;
+      for (let i = 0; i < size / 2; i++) if (Math.abs(buffer[i]) < thres) { r1 = i; break; }
+      for (let i = 1; i < size / 2; i++) if (Math.abs(buffer[size - i]) < thres) { r2 = size - i; break; }
+
+      const trimmed = buffer.slice(r1, r2);
+      size = trimmed.length;
+      if (size < 32) return -1;
+
+      const c = new Array(size).fill(0);
+      for (let i = 0; i < size; i++) {
+        for (let j = 0; j < size - i; j++) c[i] += trimmed[j] * trimmed[j + i];
+      }
+      let d = 0;
+      while (d < size - 1 && c[d] > c[d + 1]) d++;
+      let maxval = -1, maxpos = -1;
+      for (let i = d; i < size; i++) {
+        if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+      }
+      let T0 = maxpos;
+      if (T0 <= 0) return -1;
+      if (T0 > 0 && T0 < size - 1) {
+        const x1 = c[T0 - 1], x2 = c[T0], x3 = c[T0 + 1];
+        const a = (x1 + x3 - 2 * x2) / 2;
+        const b = (x3 - x1) / 2;
+        if (a) T0 = T0 - b / (2 * a);
+      }
+      const freq = sampleRate / T0;
+      if (freq < 65 || freq > 1100) return -1;
+      return freq;
+    }
+
+    async function toggleMic() {
+      const btn = document.getElementById("globalMicBtn");
+      const lbl = document.getElementById("globalMicLabel");
+      const errBanner = document.getElementById("micErrorBanner");
+
+      if (isMicRunning) {
+        if (micStream) micStream.getTracks().forEach(t => t.stop());
+        micStream = null;
+        isMicRunning = false;
+        latestDetectedMidi = null;
+        latestDetectedFreq = 0;
+        lbl.textContent = "Mic Off";
+        btn.classList.remove("from-emerald-500", "to-teal-500", "mic-active");
+        btn.classList.add("from-violet-600", "to-indigo-600");
+        return;
+      }
+
+      try {
+        errBanner.classList.add("hidden");
+        ensureAudioContext();
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false }
+        });
+        const src = audioCtx.createMediaStreamSource(micStream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        src.connect(analyser);
+        audioDataBuffer = new Float32Array(analyser.fftSize);
+        isMicRunning = true;
+        lbl.textContent = "Mic Live";
+        btn.classList.remove("from-violet-600", "to-indigo-600");
+        btn.classList.add("from-emerald-500", "to-teal-500", "mic-active");
+        showToast("Microphone is live! Sing a note.", "emerald");
+      } catch (e) {
+        errBanner.classList.remove("hidden");
+        showToast("Microphone access denied or unavailable.", "rose");
+      }
+    }
+
+    document.getElementById("globalMicBtn").addEventListener("click", toggleMic);
+    document.getElementById("lessonMicBtn").addEventListener("click", toggleMic);
+
+    // =========================================================================
+    // 5. TAB NAVIGATION
+    // =========================================================================
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach(b => {
+          b.classList.remove("active", "border-violet-500", "text-white");
+          b.classList.add("border-transparent", "text-zinc-400");
+        });
+        btn.classList.add("active", "border-violet-500", "text-white");
+        btn.classList.remove("border-transparent", "text-zinc-400");
+
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+        document.getElementById(`tab-${target}`).classList.remove("hidden");
+
+        if (target === "trainer") resizePitchCanvas();
+        if (target === "melodies") resizeMelodyCanvas();
+        if (target === "profile") renderProfileDashboard();
+        if (target === "lessons") renderSkillTree();
+      });
+    });
+
+    // =========================================================================
+    // 6. TAB 1: LESSONS (DUOLINGO-STYLE SKILL TREE)
+    // =========================================================================
+    const LESSONS = [
+      { id: 1, title: "First Note", desc: "Match middle C (C4) smoothly.", notes: [60], holdMs: 1200, xp: 30 },
+      { id: 2, title: "Steady Hold", desc: "Hold E4 steadily for 2 full seconds.", notes: [64], holdMs: 2000, xp: 35 },
+      { id: 3, title: "Two-Note Jump", desc: "Jump cleanly from C4 up to G4.", notes: [60, 67], holdMs: 1200, xp: 45 },
+      { id: 4, title: "Major Triad", desc: "Sing the classic C Major triad: C4 → E4 → G4.", notes: [60, 64, 67], holdMs: 1100, xp: 55 },
+      { id: 5, title: "Five-Note Scale", desc: "Walk up the pentascale: C4 → D4 → E4 → F4 → G4.", notes: [60, 62, 64, 65, 67], holdMs: 900, xp: 70 },
+      { id: 6, title: "Octave Leap", desc: "Conquer the full octave jump from C4 to C5.", notes: [60, 72], holdMs: 1300, xp: 85 }
+    ];
+
+    function renderSkillTree() {
+      const container = document.getElementById("skillTreeContainer");
+      container.innerHTML = "";
+      const completedCount = Object.keys(userState.completedLessons).length;
+      document.getElementById("lessonsProgressText").textContent = `${completedCount} / ${LESSONS.length}`;
+
+      LESSONS.forEach((lesson, idx) => {
+        const stars = userState.completedLessons[lesson.id] || 0;
+        const isUnlocked = idx === 0 || (userState.completedLessons[LESSONS[idx - 1].id] > 0);
+        const offsetClass = idx % 2 === 0 ? "sm:mr-16" : "sm:ml-16";
+
+        const node = document.createElement("div");
+        node.className = `flex flex-col items-center relative ${idx < LESSONS.length - 1 ? "mb-6" : ""}`;
+
+        // Connector line
+        const line = idx < LESSONS.length - 1
+          ? `<div class="w-1 h-8 ${stars > 0 ? "bg-emerald-500/60" : "bg-studio-700"} rounded-full mt-2"></div>`
+          : "";
+
+        node.innerHTML = `
+          <button ${!isUnlocked ? "disabled" : ""} data-lesson-id="${lesson.id}" class="lesson-node ${offsetClass} w-full max-w-md glass-card rounded-3xl p-5 text-left transition-all border ${
+            stars > 0
+              ? "border-emerald-500/40 hover:border-emerald-400 shadow-lg shadow-emerald-500/10"
+              : isUnlocked
+                ? "border-violet-500/50 hover:border-violet-400 shadow-lg shadow-violet-500/15 hover:-translate-y-0.5 cursor-pointer"
+                : "border-white/5 opacity-50 cursor-not-allowed"
+          } flex items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-xl font-black shadow-inner ${
+                stars > 0
+                  ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                  : isUnlocked
+                    ? "bg-gradient-to-br from-violet-600 to-cyan-600 text-white"
+                    : "bg-studio-800 text-zinc-500"
+              }">
+                ${isUnlocked ? (stars > 0 ? "✓" : lesson.id) : "🔒"}
+              </div>
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider ${stars > 0 ? "text-emerald-400" : isUnlocked ? "text-violet-400" : "text-zinc-500"}">Level ${lesson.id} • +${lesson.xp} XP</p>
+                <h3 class="text-lg font-extrabold text-white">${lesson.title}</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">${lesson.desc}</p>
+              </div>
+            </div>
+            <div class="flex flex-col items-end gap-1 shrink-0">
+              <div class="text-sm tracking-tight">${"⭐".repeat(stars)}${"☆".repeat(3 - stars)}</div>
+              <span class="text-[11px] font-bold ${isUnlocked ? "text-cyan-400" : "text-zinc-500"}">${stars > 0 ? "Replay" : isUnlocked ? "Start →" : "Locked"}</span>
+            </div>
+          </button>
+          ${line}
+        `;
+        container.appendChild(node);
+      });
+
+      document.querySelectorAll(".lesson-node").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = parseInt(btn.dataset.lessonId, 10);
+          openLesson(LESSONS.find(l => l.id === id));
+        });
+      });
+    }
+
+    // Lesson Practice Modal Logic
+    let activeLesson = null;
+    let lessonNoteIdx = 0;
+    let lessonHoldMs = 0;
+    let lessonOnPitchTicks = 0;
+    let lessonTotalTicks = 0;
+
+    function openLesson(lesson) {
+      activeLesson = lesson;
+      lessonNoteIdx = 0;
+      lessonHoldMs = 0;
+      lessonOnPitchTicks = 0;
+      lessonTotalTicks = 0;
+
+      document.getElementById("lessonModal").classList.remove("hidden");
+      document.getElementById("lessonActiveView").classList.remove("hidden");
+      document.getElementById("lessonResultsView").classList.add("hidden");
+
+      document.getElementById("lessonModalBadge").textContent = `Level ${lesson.id}`;
+      document.getElementById("lessonModalTitle").textContent = lesson.title;
+      document.getElementById("lessonModalDesc").textContent = lesson.desc;
+      updateLessonStepUI();
+      playTone(midiToFreq(lesson.notes[0]), 0.9);
+    }
+
+    function updateLessonStepUI() {
+      if (!activeLesson) return;
+      const targetMidi = activeLesson.notes[lessonNoteIdx];
+      document.getElementById("lessonStepCounter").textContent = `Note ${lessonNoteIdx + 1} of ${activeLesson.notes.length}`;
+      document.getElementById("lessonTargetNote").textContent = midiToNoteName(targetMidi);
+
+      const seqEl = document.getElementById("lessonNoteSequence");
+      seqEl.innerHTML = "";
+      activeLesson.notes.forEach((m, i) => {
+        const chip = document.createElement("span");
+        chip.className = `px-3 py-1 rounded-xl text-xs font-bold border ${
+          i < lessonNoteIdx
+            ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
+            : i === lessonNoteIdx
+              ? "bg-violet-600 border-violet-400 text-white shadow-md"
+              : "bg-studio-950 border-white/10 text-zinc-500"
+        }`;
+        chip.textContent = midiToNoteName(m);
+        seqEl.appendChild(chip);
+      });
+    }
+
+    document.getElementById("closeLessonModal").addEventListener("click", () => {
+      activeLesson = null;
+      document.getElementById("lessonModal").classList.add("hidden");
+    });
+
+    document.getElementById("lessonPlayToneBtn").addEventListener("click", () => {
+      if (!activeLesson) return;
+      playTone(midiToFreq(activeLesson.notes[lessonNoteIdx]), 1.1);
+    });
+
+    document.getElementById("lessonRetryBtn").addEventListener("click", () => {
+      if (activeLesson) openLesson(activeLesson);
+    });
+
+    document.getElementById("lessonNextBtn").addEventListener("click", () => {
+      if (!activeLesson) return;
+      const next = LESSONS.find(l => l.id === activeLesson.id + 1);
+      if (next) openLesson(next);
+      else document.getElementById("lessonModal").classList.add("hidden");
+    });
+
+    function finishLesson() {
+      const acc = lessonTotalTicks > 0 ? Math.min(100, Math.round((lessonOnPitchTicks / lessonTotalTicks) * 100)) : 88;
+      const stars = acc >= 80 ? 3 : acc >= 55 ? 2 : 1;
+      const prevStars = userState.completedLessons[activeLesson.id] || 0;
+      userState.completedLessons[activeLesson.id] = Math.max(prevStars, stars);
+
+      addXP(activeLesson.xp, `Completed ${activeLesson.title}`);
+      recordSession(`Lesson: ${activeLesson.title}`, acc);
+      renderSkillTree();
+      playChime("fanfare");
+      spawnConfetti(80);
+
+      document.getElementById("lessonActiveView").classList.add("hidden");
+      document.getElementById("lessonResultsView").classList.remove("hidden");
+      document.getElementById("lessonResultStars").textContent = "⭐".repeat(stars) + "☆".repeat(3 - stars);
+      document.getElementById("lessonResultAcc").textContent = `${acc}%`;
+      document.getElementById("lessonResultXP").textContent = `+${activeLesson.xp}`;
+      document.getElementById("lessonResultStarCount").textContent = `${stars} / 3`;
+      activeLesson = null;
+    }
+
+    // =========================================================================
+    // 7. TAB 2: MELODIES (GUITAR HERO RHYTHM-PITCH GAME)
+    // =========================================================================
+    const MELODIES = {
+      twinkle: {
+        name: "Twinkle Twinkle Little Star",
+        notes: [
+          { m: 60, t: 1.0, d: 0.7 }, { m: 60, t: 1.8, d: 0.7 },
+          { m: 67, t: 2.6, d: 0.7 }, { m: 67, t: 3.4, d: 0.7 },
+          { m: 69, t: 4.2, d: 0.7 }, { m: 69, t: 5.0, d: 0.7 },
+          { m: 67, t: 5.8, d: 1.3 },
+          { m: 65, t: 7.4, d: 0.7 }, { m: 65, t: 8.2, d: 0.7 },
+          { m: 64, t: 9.0, d: 0.7 }, { m: 64, t: 9.8, d: 0.7 },
+          { m: 62, t: 10.6, d: 0.7 }, { m: 62, t: 11.4, d: 0.7 },
+          { m: 60, t: 12.2, d: 1.4 }
+        ]
+      },
+      birthday: {
+        name: "Happy Birthday",
+        notes: [
+          { m: 60, t: 1.0, d: 0.5 }, { m: 60, t: 1.6, d: 0.4 },
+          { m: 62, t: 2.1, d: 0.8 }, { m: 60, t: 3.0, d: 0.8 },
+          { m: 65, t: 3.9, d: 0.8 }, { m: 64, t: 4.8, d: 1.3 },
+          { m: 60, t: 6.4, d: 0.5 }, { m: 60, t: 7.0, d: 0.4 },
+          { m: 62, t: 7.5, d: 0.8 }, { m: 60, t: 8.4, d: 0.8 },
+          { m: 67, t: 9.3, d: 0.8 }, { m: 65, t: 10.2, d: 1.4 }
+        ]
+      },
+      ode: {
+        name: "Ode to Joy",
+        notes: [
+          { m: 64, t: 1.0, d: 0.6 }, { m: 64, t: 1.7, d: 0.6 },
+          { m: 65, t: 2.4, d: 0.6 }, { m: 67, t: 3.1, d: 0.6 },
+          { m: 67, t: 3.8, d: 0.6 }, { m: 65, t: 4.5, d: 0.6 },
+          { m: 64, t: 5.2, d: 0.6 }, { m: 62, t: 5.9, d: 0.6 },
+          { m: 60, t: 6.6, d: 0.6 }, { m: 60, t: 7.3, d: 0.6 },
+          { m: 62, t: 8.0, d: 0.6 }, { m: 64, t: 8.7, d: 0.6 },
+          { m: 64, t: 9.4, d: 0.9 }, { m: 62, t: 10.4, d: 1.0 }
+        ]
+      },
+      pop: {
+        name: "Pop 4-Chord Run",
+        notes: [
+          { m: 60, t: 1.0, d: 1.0 }, { m: 64, t: 2.1, d: 0.9 },
+          { m: 67, t: 3.1, d: 1.1 }, { m: 69, t: 4.4, d: 1.1 },
+          { m: 65, t: 5.7, d: 1.0 }, { m: 67, t: 6.8, d: 1.1 },
+          { m: 72, t: 8.1, d: 1.4 }
+        ]
+      }
+    };
+
+    const melodyCanvas = document.getElementById("melodyCanvas");
+    const mCtx = melodyCanvas.getContext("2d");
+    let melodyPlaying = false;
+    let melodyDemoMode = false;
+    let melodyStartTime = 0;
+    let melodyScore = 0;
+    let melodyCombo = 0;
+    let melodyHitFrames = 0;
+    let melodyTotalFrames = 0;
+    let melodySparks = [];
+    let activeMelodyObj = MELODIES.twinkle;
+    let lastDemoNoteIdx = -1;
+
+    function resizeMelodyCanvas() {
+      const rect = melodyCanvas.parentElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      melodyCanvas.width = rect.width * dpr;
+      melodyCanvas.height = rect.height * dpr;
+      mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resizeMelodyCanvas);
+
+    function startMelody(demo = false) {
+      const key = document.getElementById("melodySelect").value;
+      activeMelodyObj = MELODIES[key];
+      melodyPlaying = true;
+      melodyDemoMode = demo;
+      melodyStartTime = performance.now();
+      melodyScore = 0;
+      melodyCombo = 0;
+      melodyHitFrames = 0;
+      melodyTotalFrames = 0;
+      melodySparks = [];
+      lastDemoNoteIdx = -1;
+
+      document.getElementById("melodySummaryOverlay").classList.add("hidden");
+      document.getElementById("stopMelodyBtn").classList.remove("hidden");
+      showToast(demo ? "Demo Auto-Play started!" : `Playing: ${activeMelodyObj.name}`, "cyan");
+    }
+
+    function stopMelody(completed = false) {
+      melodyPlaying = false;
+      document.getElementById("stopMelodyBtn").classList.add("hidden");
+
+      if (completed) {
+        const acc = melodyTotalFrames > 0 ? Math.min(100, Math.round((melodyHitFrames / melodyTotalFrames) * 100)) : 90;
+        const xpEarned = Math.max(25, Math.round(acc * 0.6));
+        userState.melodiesCompleted += 1;
+        addXP(xpEarned, `Melody: ${activeMelodyObj.name}`);
+        recordSession(`Melody: ${activeMelodyObj.name}`, acc);
+        playChime("fanfare");
+        spawnConfetti(70);
+
+        document.getElementById("summaryScore").textContent = melodyScore;
+        document.getElementById("summaryAcc").textContent = `${acc}%`;
+        document.getElementById("summaryXP").textContent = `+${xpEarned}`;
+        document.getElementById("melodySummaryOverlay").classList.remove("hidden");
+      }
+    }
+
+    document.getElementById("startMelodyBtn").addEventListener("click", () => startMelody(false));
+    document.getElementById("demoMelodyBtn").addEventListener("click", () => startMelody(true));
+    document.getElementById("stopMelodyBtn").addEventListener("click", () => stopMelody(false));
+    document.getElementById("closeMelodySummaryBtn").addEventListener("click", () => {
+      document.getElementById("melodySummaryOverlay").classList.add("hidden");
+    });
+
+    function drawMelodyGame(now) {
+      const w = melodyCanvas.clientWidth;
+      const h = melodyCanvas.clientHeight;
+      if (w === 0 || h === 0) return;
+
+      mCtx.clearRect(0, 0, w, h);
+
+      const minMidi = 58;
+      const maxMidi = 74;
+      const midiToY = (m) => h - ((m - minMidi) / (maxMidi - minMidi)) * (h - 40) - 20;
+      const hitLineX = w * 0.24;
+      const pxPerSec = w * 0.22;
+
+      // Grid lines
+      mCtx.strokeStyle = "rgba(255,255,255,0.05)";
+      mCtx.lineWidth = 1;
+      for (let m = minMidi; m <= maxMidi; m += 2) {
+        const y = midiToY(m);
+        mCtx.beginPath(); mCtx.moveTo(0, y); mCtx.lineTo(w, y); mCtx.stroke();
+      }
+
+      // Hit line glow
+      mCtx.strokeStyle = "#06b6d4";
+      mCtx.lineWidth = 3;
+      mCtx.shadowColor = "#06b6d4";
+      mCtx.shadowBlur = 12;
+      mCtx.beginPath(); mCtx.moveTo(hitLineX, 0); mCtx.lineTo(hitLineX, h); mCtx.stroke();
+      mCtx.shadowBlur = 0;
+
+      if (!melodyPlaying) return;
+
+      const elapsed = (now - melodyStartTime) / 1000;
+      let activeNote = null;
+      let activeIdx = -1;
+
+      // Draw scrolling target note bars
+      activeMelodyObj.notes.forEach((n, idx) => {
+        const x = hitLineX + (n.t - elapsed) * pxPerSec;
+        const barW = n.d * pxPerSec;
+        const y = midiToY(n.m);
+        const isCurrent = elapsed >= n.t && elapsed <= n.t + n.d;
+        if (isCurrent) { activeNote = n; activeIdx = idx; }
+
+        if (x + barW < 0 || x > w) return;
+
+        mCtx.fillStyle = isCurrent ? "rgba(16, 185, 129, 0.85)" : "rgba(139, 92, 246, 0.72)";
+        mCtx.strokeStyle = isCurrent ? "#34d399" : "#a78bfa";
+        mCtx.lineWidth = 2;
+        mCtx.beginPath();
+        mCtx.roundRect(x, y - 12, barW, 24, 8);
+        mCtx.fill();
+        mCtx.stroke();
+
+        mCtx.fillStyle = "#fff";
+        mCtx.font = "700 11px Inter, sans-serif";
+        mCtx.fillText(midiToNoteName(n.m), x + 8, y + 4);
+      });
+
+      // Demo mode plays note audio automatically
+      if (melodyDemoMode && activeNote && activeIdx !== lastDemoNoteIdx) {
+        lastDemoNoteIdx = activeIdx;
+        playTone(midiToFreq(activeNote.m), activeNote.d * 0.9, "triangle", 0.2);
+      }
+
+      // Live pitch (real mic or demo simulated)
+      const userMidi = melodyDemoMode
+        ? (activeNote ? activeNote.m : null)
+        : latestDetectedMidi;
+
+      if (activeNote) {
+        document.getElementById("melodyCurrentNote").textContent = midiToNoteName(activeNote.m);
+        melodyTotalFrames++;
+        const isHit = userMidi !== null && Math.abs((userMidi - activeNote.m) * 100) <= 50;
+        if (isHit) {
+          melodyHitFrames++;
+          melodyCombo++;
+          const mult = Math.min(4, 1 + Math.floor(melodyCombo / 25));
+          melodyScore += 10 * mult;
+          if (Math.random() < 0.45) {
+            melodySparks.push({
+              x: hitLineX,
+              y: midiToY(activeNote.m),
+              vx: (Math.random() - 0.5) * 6,
+              vy: (Math.random() - 0.5) * 6,
+              alpha: 1,
+              color: "#34d399"
+            });
+          }
+        } else {
+          melodyCombo = 0;
+        }
+        const mult = Math.min(4, 1 + Math.floor(melodyCombo / 25));
+        document.getElementById("melodyScore").textContent = melodyScore;
+        document.getElementById("melodyCombo").textContent = `x${mult} (${melodyCombo})`;
+        const acc = Math.round((melodyHitFrames / melodyTotalFrames) * 100);
+        document.getElementById("melodyAccuracy").textContent = `${acc}%`;
+      }
+
+      // Draw user pitch dot at hit line
+      if (userMidi !== null) {
+        const uy = midiToY(Math.max(minMidi, Math.min(maxMidi, userMidi)));
+        mCtx.fillStyle = "#22d3ee";
+        mCtx.shadowColor = "#22d3ee";
+        mCtx.shadowBlur = 16;
+        mCtx.beginPath();
+        mCtx.arc(hitLineX, uy, 9, 0, Math.PI * 2);
+        mCtx.fill();
+        mCtx.shadowBlur = 0;
+      }
+
+      // Sparks
+      for (let i = melodySparks.length - 1; i >= 0; i--) {
+        const s = melodySparks[i];
+        s.x += s.vx; s.y += s.vy; s.alpha -= 0.04;
+        if (s.alpha <= 0) { melodySparks.splice(i, 1); continue; }
+        mCtx.globalAlpha = s.alpha;
+        mCtx.fillStyle = s.color;
+        mCtx.beginPath(); mCtx.arc(s.x, s.y, 3.5, 0, Math.PI * 2); mCtx.fill();
+      }
+      mCtx.globalAlpha = 1;
+
+      const lastNote = activeMelodyObj.notes[activeMelodyObj.notes.length - 1];
+      if (elapsed > lastNote.t + lastNote.d + 1.0) {
+        stopMelody(true);
+      }
+    }
+
+    // =========================================================================
+    // 8. TAB 3: PITCH TRAINER
+    // =========================================================================
+    const targetNoteSelect = document.getElementById("targetNoteSelect");
+    const quickNoteButtons = document.getElementById("quickNoteButtons");
+    let targetMidi = 60;
+    let holdProgressMs = 0;
+    const HOLD_TARGET_MS = 2000;
+
+    TARGET_NOTES.forEach(n => {
+      const opt = document.createElement("option");
+      opt.value = n.midi;
+      opt.textContent = `${n.name} (${n.freq.toFixed(1)} Hz)`;
+      if (n.midi === targetMidi) opt.selected = true;
+      targetNoteSelect.appendChild(opt);
+    });
+
+    [48, 52, 55, 60, 62, 64, 65, 67, 69, 72].forEach(m => {
+      const b = document.createElement("button");
+      b.className = "px-2.5 py-1 rounded-lg bg-studio-950 hover:bg-violet-600/30 border border-white/10 text-xs font-bold text-zinc-300 transition";
+      b.textContent = midiToNoteName(m);
+      b.addEventListener("click", () => {
+        targetMidi = m;
+        targetNoteSelect.value = m;
+        holdProgressMs = 0;
+        playTone(midiToFreq(m), 0.9);
+      });
+      quickNoteButtons.appendChild(b);
+    });
+
+    targetNoteSelect.addEventListener("change", () => {
+      targetMidi = parseInt(targetNoteSelect.value, 10);
+      holdProgressMs = 0;
+    });
+    document.getElementById("playTargetBtn").addEventListener("click", () => playTone(midiToFreq(targetMidi), 1.2));
+    document.getElementById("nextChallengeBtn").addEventListener("click", () => {
+      const next = TARGET_NOTES[Math.floor(Math.random() * TARGET_NOTES.length)];
+      targetMidi = next.midi;
+      targetNoteSelect.value = next.midi;
+      holdProgressMs = 0;
+      playTone(next.freq, 0.9);
+    });
+
+    const pitchCanvas = document.getElementById("pitchCanvas");
+    const pCtx = pitchCanvas.getContext("2d");
+    const pitchHistory = [];
+    const MAX_HISTORY = 140;
+
+    function resizePitchCanvas() {
+      const rect = pitchCanvas.parentElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      pitchCanvas.width = rect.width * dpr;
+      pitchCanvas.height = rect.height * dpr;
+      pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resizePitchCanvas);
+
+    function drawPitchGraph() {
+      const w = pitchCanvas.clientWidth;
+      const h = pitchCanvas.clientHeight;
+      if (w === 0 || h === 0) return;
+      pCtx.clearRect(0, 0, w, h);
+
+      const minMidi = targetMidi - 4;
+      const maxMidi = targetMidi + 4;
+      const midiToY = (m) => h - ((m - minMidi) / (maxMidi - minMidi)) * (h - 28) - 14;
+
+      pCtx.font = "600 10px Inter, sans-serif";
+      for (let m = Math.ceil(minMidi); m <= Math.floor(maxMidi); m++) {
+        const y = midiToY(m);
+        const isTarget = m === targetMidi;
+        pCtx.beginPath(); pCtx.moveTo(0, y); pCtx.lineTo(w, y);
+        pCtx.strokeStyle = isTarget ? "rgba(139, 92, 246, 0.8)" : "rgba(255,255,255,0.06)";
+        pCtx.lineWidth = isTarget ? 2 : 1;
+        pCtx.stroke();
+        if (isTarget) {
+          const yTop = midiToY(m + 0.3);
+          const yBot = midiToY(m - 0.3);
+          pCtx.fillStyle = "rgba(16, 185, 129, 0.14)";
+          pCtx.fillRect(0, yTop, w, yBot - yTop);
+        }
+        pCtx.fillStyle = isTarget ? "#c4b5fd" : "rgba(161,161,170,0.5)";
+        pCtx.fillText(midiToNoteName(m), w - 34, y - 4);
+      }
+
+      if (pitchHistory.length > 1) {
+        const stepX = w / (MAX_HISTORY - 1);
+        for (let i = 1; i < pitchHistory.length; i++) {
+          const p0 = pitchHistory[i - 1], p1 = pitchHistory[i];
+          if (!p0 || !p1) continue;
+          pCtx.beginPath();
+          pCtx.moveTo((i - 1) * stepX, midiToY(Math.max(minMidi - 0.4, Math.min(maxMidi + 0.4, p0.midi))));
+          pCtx.lineTo(i * stepX, midiToY(Math.max(minMidi - 0.4, Math.min(maxMidi + 0.4, p1.midi))));
+          pCtx.strokeStyle = p1.color;
+          pCtx.lineWidth = 3.5;
+          pCtx.lineCap = "round";
+          pCtx.stroke();
+        }
+      }
+    }
+
+    // =========================================================================
+    // 9. TAB 4: DAILY WARMUP
+    // =========================================================================
+    const WARMUP_EXERCISES = [
+      { id: "breathing", title: "Diaphragmatic Breathing", duration: 60, desc: "Inhale deeply through your nose for 4 seconds, then exhale steadily on a gentle 'SSS' hiss for 4 seconds.", type: "breath" },
+      { id: "trills", title: "Lip Trills / Siren Slides", duration: 75, desc: "Relax your lips and blow a steady 'brrr' while gliding smoothly up and down your range.", type: "generic", emoji: "🌊", tip: "Keep your jaw relaxed and imagine a smooth wave—no pushing!" },
+      { id: "humming", title: "Humming Resonance", duration: 60, desc: "Hum gently on a comfortable note (like G3 or C4) feeling a light buzz in your lips and mask.", type: "generic", emoji: "🐝", tip: "Keep the hum light, forward, and effortless." },
+      { id: "scale", title: "5-Note Scale", duration: 90, desc: "Play the reference scale below and sing along on 'NA', 'MA', or 'LA'.", type: "scale" }
+    ];
+    let activeWarmupIdx = 0;
+    let warmupRemainingSec = 60;
+    let warmupInterval = null;
+    let breathInterval = null;
+    let breathInhalePhase = true;
+    const SCALE_NOTES = [
+      { name: "C4", freq: 261.63 }, { name: "D4", freq: 293.66 }, { name: "E4", freq: 329.63 },
+      { name: "F4", freq: 349.23 }, { name: "G4", freq: 392.00 }, { name: "F4", freq: 349.23 },
+      { name: "E4", freq: 329.63 }, { name: "D4", freq: 293.66 }, { name: "C4", freq: 261.63 }
+    ];
+
+    const scalePills = document.getElementById("scaleNotePills");
+    SCALE_NOTES.forEach((n, idx) => {
+      const p = document.createElement("span");
+      p.id = `scale-pill-${idx}`;
+      p.className = "px-3 py-1.5 rounded-xl bg-studio-950 border border-white/10 text-xs font-bold text-zinc-400 transition-all";
+      p.textContent = n.name;
+      scalePills.appendChild(p);
+    });
+
+    function renderWarmupList() {
+      const list = document.getElementById("warmupList");
+      list.innerHTML = "";
+      WARMUP_EXERCISES.forEach((ex, idx) => {
+        const isAct = idx === activeWarmupIdx;
+        const btn = document.createElement("button");
+        btn.className = `w-full text-left p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+          isAct ? "glass-card border-violet-500/50 text-white" : "bg-studio-900/60 border-white/5 text-zinc-400 hover:border-white/15"
+        }`;
+        btn.innerHTML = `<div><p class="text-[11px] font-bold uppercase ${isAct ? "text-violet-400" : "text-zinc-500"}">Step ${idx + 1}</p><p class="text-sm font-bold">${ex.title}</p></div><span class="text-xs font-bold tabular-nums px-2 py-1 rounded-lg bg-studio-950 border border-white/10">${Math.floor(ex.duration/60)}:${String(ex.duration%60).padStart(2,"0")}</span>`;
+        btn.addEventListener("click", () => selectWarmup(idx));
+        list.appendChild(btn);
+      });
+    }
+
+    function selectWarmup(idx) {
+      stopWarmupTimer();
+      activeWarmupIdx = idx;
+      const ex = WARMUP_EXERCISES[idx];
+      warmupRemainingSec = ex.duration;
+      document.getElementById("warmupStepBadge").textContent = `Step ${idx + 1} of 4`;
+      document.getElementById("warmupTitle").textContent = ex.title;
+      document.getElementById("warmupDesc").textContent = ex.desc;
+      document.getElementById("warmupTimerDisplay").textContent = `${String(Math.floor(ex.duration/60)).padStart(2,"0")}:${String(ex.duration%60).padStart(2,"0")}`;
+
+      document.getElementById("breathingGuide").classList.add("hidden");
+      document.getElementById("scaleGuide").classList.add("hidden");
+      document.getElementById("genericGuide").classList.add("hidden");
+
+      if (ex.type === "breath") document.getElementById("breathingGuide").classList.remove("hidden");
+      else if (ex.type === "scale") {
+        document.getElementById("scaleGuide").classList.remove("hidden");
+        document.getElementById("scaleGuide").classList.add("flex");
+      } else {
+        document.getElementById("genericGuide").classList.remove("hidden");
+        document.getElementById("genericEmoji").textContent = ex.emoji;
+        document.getElementById("genericTip").textContent = ex.tip;
+      }
+      renderWarmupList();
+    }
+
+    function stopWarmupTimer() {
+      clearInterval(warmupInterval); warmupInterval = null;
+      clearInterval(breathInterval); breathInterval = null;
+      document.getElementById("warmupPlayIcon").textContent = "▶";
+      document.getElementById("warmupPlayLabel").textContent = "Start Timer";
+      document.getElementById("breathCircle").classList.remove("breath-inhale", "breath-exhale");
+      document.getElementById("breathPhaseText").textContent = "Ready";
+      breathInhalePhase = true;
+    }
+
+    document.getElementById("warmupPlayPauseBtn").addEventListener("click", () => {
+      if (warmupInterval) { stopWarmupTimer(); return; }
+      document.getElementById("warmupPlayIcon").textContent = "⏸";
+      document.getElementById("warmupPlayLabel").textContent = "Pause Timer";
+      if (WARMUP_EXERCISES[activeWarmupIdx].type === "breath") {
+        const tick = () => {
+          const c = document.getElementById("breathCircle");
+          const t = document.getElementById("breathPhaseText");
+          c.classList.toggle("breath-inhale", breathInhalePhase);
+          c.classList.toggle("breath-exhale", !breathInhalePhase);
+          t.textContent = breathInhalePhase ? "Inhale (4s)" : "Hiss SSS (4s)";
+          breathInhalePhase = !breathInhalePhase;
+        };
+        tick();
+        breathInterval = setInterval(tick, 4000);
+      }
+      warmupInterval = setInterval(() => {
+        if (warmupRemainingSec > 0) {
+          warmupRemainingSec--;
+          document.getElementById("warmupTimerDisplay").textContent = `${String(Math.floor(warmupRemainingSec/60)).padStart(2,"0")}:${String(warmupRemainingSec%60).padStart(2,"0")}`;
+        } else {
+          stopWarmupTimer();
+          playChime("success");
+          showToast(`Completed: ${WARMUP_EXERCISES[activeWarmupIdx].title}!`, "emerald");
+        }
+      }, 1000);
+    });
+    document.getElementById("warmupResetBtn").addEventListener("click", () => selectWarmup(activeWarmupIdx));
+    document.getElementById("warmupNextBtn").addEventListener("click", () => selectWarmup((activeWarmupIdx + 1) % WARMUP_EXERCISES.length));
+    document.getElementById("playScaleBtn").addEventListener("click", () => {
+      SCALE_NOTES.forEach((n, idx) => {
+        setTimeout(() => {
+          playTone(n.freq, 0.5);
+          document.querySelectorAll("#scaleNotePills span").forEach(el => {
+            el.className = "px-3 py-1.5 rounded-xl bg-studio-950 border border-white/10 text-xs font-bold text-zinc-400 transition-all";
+          });
+          const p = document.getElementById(`scale-pill-${idx}`);
+          if (p) p.className = "px-3 py-1.5 rounded-xl bg-violet-600 border border-violet-400 text-xs font-bold text-white scale-110 transition-all";
+        }, idx * 500);
+      });
+    });
+    document.getElementById("completeRoutineBtn").addEventListener("click", () => {
+      const today = new Date().toDateString();
+      if (userState.lastWarmupDate !== today) {
+        userState.streak += 1;
+        userState.lastWarmupDate = today;
+      }
+      unlockBadge("warmup_warrior");
+      addXP(50, "Daily Warmup Complete!");
+      spawnConfetti(60);
+      playChime("fanfare");
+    });
+
+    // =========================================================================
+    // 10. TAB 5: VOCAL RANGE FINDER
+    // =========================================================================
+    const manualLowSelect = document.getElementById("manualLowSelect");
+    const manualHighSelect = document.getElementById("manualHighSelect");
+    let tempLowMidi = userState.lowNoteMidi ?? 48;
+    let tempHighMidi = userState.highNoteMidi ?? 67;
+
+    ALL_NOTES.forEach(n => {
+      const ol = document.createElement("option");
+      ol.value = n.midi; ol.textContent = `${n.name} (${n.freq.toFixed(1)} Hz)`;
+      if (n.midi === tempLowMidi) ol.selected = true;
+      manualLowSelect.appendChild(ol);
+
+      const oh = document.createElement("option");
+      oh.value = n.midi; oh.textContent = `${n.name} (${n.freq.toFixed(1)} Hz)`;
+      if (n.midi === tempHighMidi) oh.selected = true;
+      manualHighSelect.appendChild(oh);
+    });
+
+    function classifyVoiceType(low, high) {
+      const mid = (low + high) / 2;
+      if (mid < 49) return { type: "Bass", desc: "Deep, resonant lower register with rich warmth." };
+      if (mid < 54) return { type: "Baritone", desc: "Versatile, smooth mid-low voice." };
+      if (mid < 59) return { type: "Tenor", desc: "Bright, agile higher male register." };
+      if (mid < 63) return { type: "Alto", desc: "Rich, soulful lower female voice." };
+      if (mid < 67) return { type: "Mezzo-Soprano", desc: "Balanced, expressive middle-high range." };
+      return { type: "Soprano", desc: "Luminous, soaring upper register." };
+    }
+
+    function updateRangePreview() {
+      document.getElementById("rangeLowDisplay").textContent = midiToNoteName(tempLowMidi);
+      document.getElementById("rangeHighDisplay").textContent = midiToNoteName(tempHighMidi);
+
+      const bar = document.getElementById("rangePianoBar");
+      bar.innerHTML = "";
+      for (let m = 36; m <= 84; m++) {
+        const key = document.createElement("div");
+        const inRange = m >= tempLowMidi && m <= tempHighMidi;
+        key.className = `flex-1 border-r border-black/30 transition-colors ${
+          inRange ? "bg-gradient-to-t from-violet-600 to-cyan-400" : (NOTE_STRINGS[m % 12].includes("#") ? "bg-studio-900" : "bg-studio-800/70")
+        }`;
+        bar.appendChild(key);
+      }
+
+      if (tempHighMidi > tempLowMidi) {
+        const res = classifyVoiceType(tempLowMidi, tempHighMidi);
+        const oct = ((tempHighMidi - tempLowMidi) / 12).toFixed(1);
+        document.getElementById("voiceTypeResult").textContent = res.type;
+        document.getElementById("voiceRangeSpan").textContent = `(${midiToNoteName(tempLowMidi)} – ${midiToNoteName(tempHighMidi)}, ~${oct} octaves)`;
+        document.getElementById("voiceTypeDesc").textContent = res.desc;
+      }
+    }
+
+    manualLowSelect.addEventListener("change", () => { tempLowMidi = parseInt(manualLowSelect.value, 10); playTone(midiToFreq(tempLowMidi), 0.7); updateRangePreview(); });
+    manualHighSelect.addEventListener("change", () => { tempHighMidi = parseInt(manualHighSelect.value, 10); playTone(midiToFreq(tempHighMidi), 0.7); updateRangePreview(); });
+    document.getElementById("lockLowMicBtn").addEventListener("click", () => {
+      if (!isMicRunning || latestDetectedMidi === null) return showToast("Turn on your mic and sing a low note first.", "amber");
+      tempLowMidi = Math.round(latestDetectedMidi); manualLowSelect.value = tempLowMidi; updateRangePreview();
+    });
+    document.getElementById("lockHighMicBtn").addEventListener("click", () => {
+      if (!isMicRunning || latestDetectedMidi === null) return showToast("Turn on your mic and sing a high note first.", "amber");
+      tempHighMidi = Math.round(latestDetectedMidi); manualHighSelect.value = tempHighMidi; updateRangePreview();
+    });
+    document.getElementById("saveRangeBtn").addEventListener("click", () => {
+      if (tempHighMidi <= tempLowMidi) return showToast("Highest note must be above lowest note.", "rose");
+      userState.lowNoteMidi = tempLowMidi;
+      userState.highNoteMidi = tempHighMidi;
+      userState.voiceType = classifyVoiceType(tempLowMidi, tempHighMidi).type;
+      addXP(30, `Saved Range (${userState.voiceType})`);
+      playChime("success");
+    });
+
+    // =========================================================================
+    // 11. TAB 6: PROFILE & STATS DASHBOARD
+    // =========================================================================
+    function renderProfileDashboard() {
+      const pct = Math.min(100, Math.round((userState.dailyXP / DAILY_GOAL_XP) * 100));
+      document.getElementById("profileDailyRing").style.strokeDashoffset = 201 - (201 * pct) / 100;
+      document.getElementById("profileDailyPct").textContent = `${pct}%`;
+      document.getElementById("profileDailyText").textContent = `${userState.dailyXP} / ${DAILY_GOAL_XP} XP`;
+      document.getElementById("profileSessions").textContent = userState.sessions.length;
+      document.getElementById("profileVoiceType").textContent = userState.voiceType || "Not Set";
+
+      if (userState.sessions.length > 0) {
+        const avg = Math.round(userState.sessions.reduce((a, b) => a + b.accuracy, 0) / userState.sessions.length);
+        document.getElementById("profileAvgAcc").textContent = `${avg}%`;
+      }
+
+      // Accuracy Chart
+      const chart = document.getElementById("accuracyChartContainer");
+      chart.innerHTML = "";
+      const recent = userState.sessions.slice(-10);
+      if (recent.length === 0) {
+        chart.innerHTML = `<p class="w-full text-center text-xs text-zinc-500 pb-12">Complete a lesson or melody to see your accuracy history!</p>`;
+      } else {
+        recent.forEach(s => {
+          const col = document.createElement("div");
+          col.className = "flex-1 flex flex-col items-center gap-1 h-full justify-end";
+          col.innerHTML = `
+            <span class="text-[10px] font-bold text-zinc-400">${s.accuracy}%</span>
+            <div class="w-full max-w-[36px] rounded-t-lg bg-gradient-to-t from-violet-600 to-cyan-400 transition-all" style="height: ${Math.max(10, s.accuracy)}%"></div>
+          `;
+          chart.appendChild(col);
+        });
+      }
+
+      // Badges Grid
+      const grid = document.getElementById("badgesGrid");
+      grid.innerHTML = "";
+      BADGES.forEach(b => {
+        const unlocked = userState.badges.includes(b.id);
+        const card = document.createElement("div");
+        card.className = `p-4 rounded-2xl border text-center transition-all ${
+          unlocked ? "bg-violet-500/15 border-violet-500/40 shadow-md" : "bg-studio-950/60 border-white/5 opacity-45 grayscale"
+        }`;
+        card.innerHTML = `<div class="text-3xl mb-1.5">${b.icon}</div><p class="text-xs font-extrabold text-white">${b.title}</p><p class="text-[10px] text-zinc-400 mt-0.5">${b.desc}</p>`;
+        grid.appendChild(card);
+      });
+    }
+
+    // =========================================================================
+    // 12. MAIN REAL-TIME ANIMATION LOOP
+    // =========================================================================
+    let lastFrameTime = performance.now();
+
+    function mainLoop(now) {
+      const dt = now - lastFrameTime;
+      lastFrameTime = now;
+
+      if (isMicRunning && analyser && audioDataBuffer) {
+        analyser.getFloatTimeDomainData(audioDataBuffer);
+        const freq = autoCorrelate(audioDataBuffer, audioCtx.sampleRate);
+        if (freq > 0) {
+          latestDetectedFreq = freq;
+          latestDetectedMidi = freqToMidi(freq);
+        } else {
+          latestDetectedFreq = 0;
+          latestDetectedMidi = null;
+        }
+      }
+
+      // Update Lesson Modal if open
+      if (activeLesson && !document.getElementById("lessonResultsView").classList.contains("hidden") === false) {
+        const targetM = activeLesson.notes[lessonNoteIdx];
+        const ring = document.getElementById("lessonProgressRing");
+        const detEl = document.getElementById("lessonDetectedReadout");
+        const fbEl = document.getElementById("lessonTuneFeedback");
+
+        if (latestDetectedMidi !== null) {
+          lessonTotalTicks++;
+          const diffCents = (latestDetectedMidi - targetM) * 100;
+          detEl.textContent = `${midiToNoteName(latestDetectedMidi)} (${diffCents >= 0 ? "+" : ""}${Math.round(diffCents)}¢)`;
+
+          if (Math.abs(diffCents) <= 35) {
+            lessonOnPitchTicks++;
+            lessonHoldMs += dt;
+            fbEl.textContent = "Locked in! Keep holding...";
+            fbEl.className = "text-lg font-extrabold text-emerald-400";
+          } else {
+            lessonHoldMs = Math.max(0, lessonHoldMs - dt * 0.4);
+            fbEl.textContent = diffCents < 0 ? "A bit low — sing higher ↑" : "A bit high — relax down ↓";
+            fbEl.className = "text-lg font-extrabold text-amber-400";
+          }
+        } else {
+          detEl.textContent = isMicRunning ? "Sing..." : "Mic off";
+        }
+
+        const pct = Math.min(1, lessonHoldMs / activeLesson.holdMs);
+        ring.style.strokeDashoffset = 326.7 * (1 - pct);
+
+        if (lessonHoldMs >= activeLesson.holdMs) {
+          playChime("hit");
+          lessonHoldMs = 0;
+          lessonNoteIdx++;
+          if (lessonNoteIdx >= activeLesson.notes.length) {
+            finishLesson();
+          } else {
+            updateLessonStepUI();
+            playTone(midiToFreq(activeLesson.notes[lessonNoteIdx]), 0.9);
+          }
+        }
+      }
+
+      // Update Pitch Trainer UI
+      const noteEl = document.getElementById("currentNoteDisplay");
+      const freqEl = document.getElementById("currentFreqDisplay");
+      const needle = document.getElementById("tuningNeedle");
+      const centsEl = document.getElementById("centsReadout");
+      const pill = document.getElementById("tuneStatusPill");
+
+      if (latestDetectedFreq > 0 && latestDetectedMidi !== null) {
+        const cents = (latestDetectedMidi - targetMidi) * 100;
+        noteEl.textContent = midiToNoteName(latestDetectedMidi);
+        freqEl.textContent = `${latestDetectedFreq.toFixed(1)} Hz`;
+        centsEl.textContent = `${cents >= 0 ? "+" : ""}${Math.round(cents)} cents vs ${midiToNoteName(targetMidi)}`;
+        const clamped = Math.max(-50, Math.min(50, cents));
+        needle.style.left = `calc(${50 + (clamped / 50) * 45}% - 5px)`;
+
+        let color = "#f43f5e";
+        if (Math.abs(cents) <= 30) {
+          color = "#10b981";
+          pill.textContent = "IN TUNE";
+          pill.className = "px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40";
+          holdProgressMs += dt;
+          if (holdProgressMs >= HOLD_TARGET_MS) {
+            holdProgressMs = 0;
+            addXP(25, `Mastered ${midiToNoteName(targetMidi)}!`);
+            playChime("success");
+            spawnConfetti(35);
+          }
+        } else {
+          pill.textContent = cents < 0 ? "Flat" : "Sharp";
+          pill.className = "px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-400 border border-amber-500/40";
+          holdProgressMs = Math.max(0, holdProgressMs - dt * 0.5);
+        }
+        pitchHistory.push({ midi: latestDetectedMidi, color });
+      } else {
+        noteEl.textContent = "--";
+        freqEl.textContent = "0.0 Hz";
+        pill.textContent = isMicRunning ? "Sing..." : "Waiting";
+        pitchHistory.push(null);
+      }
+      if (pitchHistory.length > MAX_HISTORY) pitchHistory.shift();
+      const chPct = Math.min(100, Math.round((holdProgressMs / HOLD_TARGET_MS) * 100));
+      document.getElementById("challengeBar").style.width = `${chPct}%`;
+      document.getElementById("challengePct").textContent = `${chPct}%`;
+
+      drawPitchGraph();
+      drawMelodyGame(now);
+
+      requestAnimationFrame(mainLoop);
+    }
+
+    window.addEventListener("load", () => {
+      updateHeaderUI();
+      renderSkillTree();
+      selectWarmup(0);
+      updateRangePreview();
+      resizePitchCanvas();
+      resizeMelodyCanvas();
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
